@@ -1,36 +1,136 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Sparsity Demo
 
-## Getting Started
+**Sparse Modeling（スパースモデリング）の本質を体感する Next.js デモアプリ。**
 
-First, run the development server:
+「少数の本質的な要素だけでデータを説明する」という **スパース性 (sparsity)** の思想を、LASSO 回帰の 2 つのインタラクティブ可視化で体験できます。
+
+## デモ一覧
+
+| ルート | 内容 |
+|---|---|
+| `/` | **LASSO 基礎** — 20 個の特徴量のうち本当に効く 5 個を自動選択する様子を可視化 |
+| `/server-logs` | **サーバログ解析** — 14 個のサーバメトリクスから推論レイテンシーの支配要因を発見 |
+
+## セットアップ
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+# → http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+---
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Sparse Modeling とは何か
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+「観測データの背後にある本質的な要素はごく少数しかない」という仮定を置き、その少数の要素を数理最適化で抽出する手法群です。
 
-## Learn More
+代表的な手法:
 
-To learn more about Next.js, take a look at the following resources:
+- **LASSO 回帰** — L1 正則化で不要な変数の係数を強制的に 0 にする
+- **圧縮センシング** — 少ない観測から本質的な信号を復元する
+- **辞書学習 / スパース符号化** — 少数の基底パターンの組み合わせでデータを表現する
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+数式的には、`予測誤差 + λ × |係数の絶対値の合計|` を最小化することで、「本当に効いている少数の変数だけ」を自動選択します。
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+---
 
-## Deploy on Vercel
+## プロジェクト構築過程で整理した「よくある誤解」
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+このデモは、以下の認識のずれを整理しながら段階的に組み立てました。同じ誤解をしやすい人の参考として残します。
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+### 誤解 1: 「Sparse Modeling は LLM を軽量化・高速化する技術」
+
+**→ ✗ 誤り。**
+
+モデルを軽量化するのは **Pruning（枝刈り）** や **Quantization（量子化）** です。
+Sparse Modeling は本来「**データから本質を発見する**」ための統計手法で、LLM の推論性能を直接改善する技術ではありません。
+
+### 誤解 2: 「Sparse Modeling はファインチューニングの理論で、RAG や LoRA はその実装」
+
+**→ ✗ 誤り。**
+
+3 つは完全に別カテゴリの技術で、「理論と実装」という関係ではありません。
+
+| 技術 | 目的 | 適用層 |
+|---|---|---|
+| **Sparse Modeling** | データから本質的な少数要素を抽出する | データ分析層 |
+| **RAG** | LLM に外部知識を検索させて回答に使わせる | アプリ層 |
+| **LoRA** | LLM の振る舞いを少ない追加パラメータで微調整する | モデル学習層 |
+| **Pruning** | 学習済みモデルの重みを削って軽量化する | モデル圧縮層 |
+
+これらは **同じ問題を解く別実装ではなく、異なる問題を解く別ツール** です。
+
+### 誤解 3: 「Sparsity があると LLM の回答精度が上がる」
+
+**→ ✗ 基本的に上がりません。**
+
+スパース化は「情報を捨てる方向の操作」です。捨てても性能が落ちにくい部分を見つけるのが目的で、新しい知識を加えるわけではありません。サイズ↓・速度↑の効果はありますが、精度↑は期待できません。
+
+### 誤解 4: 「Sparse Modeling で業務特化 LLM をファインチューニングできる」
+
+**→ ✗ 直接の道筋はありません。**
+
+業務ナレッジを LLM に反映させたい場合の現実解:
+
+1. **まず RAG** (数百件〜): 検索で知識を渡す。追記が楽で更新性が高い
+2. **次に LoRA** (数千件〜): 振る舞いをモデルに染み込ませたい時
+3. **分析ツールとして Sparse Modeling**: ナレッジが十分貯まった後、判断を支配する少数の要因を抽出する用途に使う
+
+つまり **「LLM が記憶する、スパース性が解剖する」** という役割分担が健全です。
+
+---
+
+## LLM 文脈での「スパース性の思想」の現在地
+
+Sparse Modeling 理論そのものは LLM に直接使えませんが、**スパース性 (sparsity) という哲学** は最新 LLM 研究で重要な役割を果たしています。
+
+| 技術 | スパース性の使い方 | 恩恵 |
+|---|---|---|
+| **MoE (Mixture of Experts)** | 数十の専門家のうち 1 トークンで 2〜3 個だけ起動 | 速度↑ / コスト↓ |
+| **Sparse Attention** | 全トークン間ではなく重要な少数にだけ注意 | 長文処理↑ |
+| **Pruning** | 寄与の小さい重みを 0 化 | サイズ↓ |
+| **Sparse Autoencoder (SAE)** | LLM 内部活性を解釈可能な少数特徴に分解 | **解釈性↑** |
+| **KV Cache 圧縮** | 過去トークンのキャッシュをスパース表現に | メモリ↓ |
+
+繰り返しになりますが、**「精度を上げる」効果はほぼありません**。
+
+---
+
+## Sparse Modeling が本領を発揮する場面
+
+LLM を離れると、実用的な応用は多数あります。
+
+- **医療画像 (MRI 高速化)**: 圧縮センシングで撮影時間を 1/4 に
+- **遺伝子解析**: 数万遺伝子から疾患関連の少数を特定
+- **故障予知**: 多数のセンサーデータから異常兆候を抽出
+- **マーケティング**: 数百の購買特徴から決定要因を抽出
+- **サーバ監視** ← 本プロジェクトの「サーバログ解析」デモ
+
+---
+
+## サーバログ解析デモの応用イメージ
+
+このデモは、別プロジェクト [aimonitor-demo](https://github.com/Takashi-Matsumura/aimonitor-demo) で収集しているローカル AI サーバ (llama.cpp + Gemma) の負荷ログを念頭に設計されています。
+
+疑似データの 14 メトリクスは、aimonitor-demo が実際に収集しているスキーマに対応させています:
+
+- CPU / Memory / Disk / GPU 使用率
+- ネットワーク RX / TX
+- llama.cpp の slot 稼働率、直近 TPS
+- リクエスト属性 (入力/出力トークン数、max_tokens、temperature)
+- 同時リクエスト数、時刻
+
+14 メトリクス監視していても、**本当にレイテンシーを支配しているのは 4 つ** (GPU 使用率・slot 稼働率・入力/出力トークン数) という結論を LASSO が自動で見つけ出します。
+
+将来的には、このデモの疑似データ部分を aimonitor-demo の実 API (`/api/stats/requests`) に差し替えることで、本番ログからの支配要因分析が可能になります。
+
+---
+
+## 技術スタック
+
+- Next.js 16 (App Router) + React 19
+- Tailwind CSS v4
+- TypeScript
+- LASSO: 座標降下法 (coordinate descent) を純粋 TypeScript で実装
+- 可視化: SVG 直書き (外部依存なし)
